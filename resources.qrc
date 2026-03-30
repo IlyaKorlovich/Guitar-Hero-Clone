@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/images">
+        <file alias="background.png">images/background.png</file>
+        <file alias="guitar.png">images/guitar.png</file>
+    </qresource>
+</RCC>
