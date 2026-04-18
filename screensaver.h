@@ -13,7 +13,9 @@
 #include <QRandomGenerator>
 #include <QVector>
 #include <QPointF>
-#include <QDebug>
+#include <QPushButton>
+#include "game_widget.h"
+#include "settings_dialog.h"
 
 struct FloatingNote {
     QPointF position;
@@ -32,9 +34,11 @@ public:
     explicit ScreenSaver(QWidget *parent = nullptr);
     ~ScreenSaver();
 
-signals:
-    void keyPressed();
-    void mousePressed();
+    enum AppState {
+        STATE_MENU,
+        STATE_SCREENSAVER,
+        STATE_GAME
+    };
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -44,7 +48,9 @@ protected:
 
 private slots:
     void updateAnimation();
-    void onTrajectoryChanged(int index);
+    void onPlayClicked();
+    void onSettingsClicked();
+    void onBackToMenu();
 
 private:
     void setupUI();
@@ -61,28 +67,28 @@ private:
     void drawGuitar(QPainter &painter);
     void drawNotes(QPainter &painter);
     void drawEffects(QPainter &painter);
+    void drawMenuButtons(QPainter &painter);
 
-    QComboBox *trajectoryCombo;
     QTimer *animationTimer;
+    QPushButton *playButton;
+    QPushButton *settingsButton;
     
-    // Ресурсы
+    GameWidget* gameWidget_;
+    AppState currentState_;
+    
     QPixmap backgroundPixmap;
     QPixmap guitarPixmap;
     QPixmap titlePixmap;
     QPixmap notePixmap;
     
-    // Параметры анимации
     qreal currentAngle;
     qreal currentProgress;
-    int trajectoryType; // 0-circle, 1-sine, 2-eight
     
-    // Геометрия
     QSize widgetSize;
     QPointF centerPoint;
     
-    // Плавающие ноты
     QVector<FloatingNote> notes;
     int frameCount;
 };
 
-#endif 
+#endif

@@ -1,5 +1,0 @@
-/Users/ilyakorlovich/Documents/GuitarHero/build/CMakeFiles/lab04.dir
-/Users/ilyakorlovich/Documents/GuitarHero/build/CMakeFiles/edit_cache.dir
-/Users/ilyakorlovich/Documents/GuitarHero/build/CMakeFiles/rebuild_cache.dir
-/Users/ilyakorlovich/Documents/GuitarHero/build/CMakeFiles/lab04_autogen_timestamp_deps.dir
-/Users/ilyakorlovich/Documents/GuitarHero/build/CMakeFiles/lab04_autogen.dir
