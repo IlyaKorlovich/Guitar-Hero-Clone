@@ -1,15 +1,14 @@
 #include <QApplication>
-#include "screensaver.h"
+#include "main_window.h"
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    app.setApplicationName("Guitar Hero");
+    app.setApplicationVersion("2.0");
     
-    ScreenSaver screensaver;
-    screensaver.setWindowTitle("Guitar Hero - Screen Saver");
-    
-    // На macOS - устанавливаем полноэкранный режим без строки меню
-    screensaver.showFullScreen();
+    MainWindow window;
+    window.show();
     
     return app.exec();
 }

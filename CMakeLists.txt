@@ -16,14 +16,20 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
 
 # Добавление исполняемого файла
 add_executable(guitarHero
-    screensaver.h
-    screensaver.cpp
     game_widget.h
     game_widget.cpp
-    settings_dialog.h
-    settings_dialog.cpp
+    main_window.h
+    main_window.cpp
+    menu_widget.h
+    menu_widget.cpp
+    high_scores_widget.h
+    high_scores_widget.cpp
     main.cpp
     resources.qrc
+    options_widget.cpp
+    options_widget.h
+    song_select_widget.h
+    song_select_widget.cpp
     )
 
 # Линковка с Qt библиотеками
@@ -32,4 +38,3 @@ target_link_libraries(guitarHero
     Qt6::Core
     Qt6::Gui
 )
-
