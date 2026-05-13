@@ -18,6 +18,9 @@ class SongSelectWidget : public QWidget
 public:
     explicit SongSelectWidget(MainWindow *mainWindow, QWidget *parent = nullptr);
 
+    void setBackgroundPixmap(const QPixmap &px);
+    void resetDefaultBackground();
+
 signals:
     void backClicked();
     void startGame(const QString &song, int difficulty);
@@ -35,7 +38,9 @@ private:
     QPushButton* createSongButton(const QString &name, const QString &icon, int index);
     
     MainWindow *mainWindow_;
-    QPixmap     bgPixmap_;    // background.png from resources
+    QPixmap     bgPixmap_;        // background.png from resources
+    QPixmap     customBgPixmap_;  // user-chosen image
+    bool        customBackground_ = false;
     int selectedSong_;
     int selectedDifficulty_;
     QButtonGroup *difficultyGroup_;

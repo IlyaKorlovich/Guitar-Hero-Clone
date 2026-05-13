@@ -16,38 +16,40 @@
 #include <QPushButton>
 #include <QMap>
 #include <QKeySequence>
+#include <QMediaPlayer>
+#include <QAudioOutput>
+#include <QCoreApplication>
 
 // ─── Data Structures ──────────────────────────────────────────────────────────
 
-// A note falling down a lane
 struct GameNote {
-    int   lane;         // 0..laneCount-1
-    float y;            // pixel Y of note center
-    bool  hit;          // successfully hit → schedule removal
-    bool  missed;       // passed hit zone → grey, then remove
-    bool  isHold;       // hold note with tail
-    float holdLength;   // remaining tail length in pixels
-    bool  isHolding;    // player currently holds the key on this note
-    bool  isStar;       // gold star note (double points)
+    int   lane;
+    float tProgress;
+    float y;
+    bool  hit;
+    bool  missed;
+    bool  isHold;
+    float holdLength;
+    bool  isHolding;
+    bool  isStar;
     QColor color;
 };
 
-// Floating "PERFECT!" / "GOOD!" / "MISS" text above the hit zone
 struct HitEffect {
     QString text;
     float   x;
     float   y;
-    float   alpha;      // 0-255
+    float   alpha;
     QColor  color;
-    int     lifetime;   // frames remaining
+    int     lifetime;
 };
 
-// Game configuration (saved/loaded from JSON)
 struct GameSettings {
-    int laneCount;              // 3, 4, or 5
-    int noteSpeed;              // pixels per frame (set by difficulty)
-    int spawnInterval;          // ms between note spawns
-    QMap<int, int> keyMapping;  // lane index → Qt::Key code
+    int  laneCount;
+    int  noteSpeed;
+    int  spawnInterval;
+    QMap<int, int> keyMapping;
+    bool perspectiveEnabled;
 };
 
 // ─── Widget ───────────────────────────────────────────────────────────────────
@@ -67,9 +69,14 @@ public:
     void resumeGame();
     void loadSettings();
     void saveSettings();
+    void hideFinishOverlay();
 
     GameSettings  settings_;
     GameSettings& getSettings() { return settings_; }
+    
+    void setVolume(int volume);
+    void setBackgroundPixmap(const QPixmap &px);
+    void resetDefaultBackground();
 
 signals:
     void backToMenu();
@@ -82,16 +89,31 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private slots:
     void spawnNote();
     void updateGame();
+    void onCountdownTick();
+    void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
 
 private:
-    // ── Layout helpers ──
+    // ── Flat layout helpers ──
     QRect  getFretboardRect() const;
     QRect  getLaneRect(int lane) const;
     float  getHitZoneY()       const;
+
+    // ── Perspective helpers ──
+    static constexpr float FAR_WIDTH_RATIO  = 0.18f;
+    static constexpr float NEAR_WIDTH_RATIO = 0.82f;
+    static constexpr float VP_Y_RATIO       = 0.62f;
+    float getFretboardHeight() const;
+    float getHitZoneT() const;
+    float screenY(float t) const;
+    float screenX(int lane, float t) const;
+    float laneLeftEdge(int lane, float t) const;
+    float getLaneTotalWidth(float t) const;
+    float getScale(float t) const;
 
     // ── Drawing ──
     void drawFretboard(QPainter &p);
@@ -100,6 +122,7 @@ private:
     void drawButtons(QPainter &p);
     void drawHitEffects(QPainter &p);
     void drawPauseOverlay(QPainter &p);
+    void drawFinishOverlay(QPainter &p);
 
     // ── Gameplay ──
     void pressLane(int lane);
@@ -109,16 +132,25 @@ private:
     void addHitEffect(const QString &text, int lane, QColor color);
     void updateScore();
     int  getCurrentMultiplier() const;
+    void updatePressAnimations();
+    void updateLayout();
+
+    // ── Audio & Countdown ──
+    void startCountdown();
+    void startMusicAndGame();
+    void showFinishOverlay();
 
     // ── Timers ──
     QTimer *gameTimer_;
     QTimer *spawnTimer_;
+    QTimer *countdownTimer_;
 
     // ── State ──
     QVector<GameNote>   activeNotes_;
     QVector<HitEffect>  hitEffects_;
     QVector<QColor>     laneColors_;
-    QMap<int, bool>     lanePressed_;   // is lane key currently held?
+    QMap<int, bool>     lanePressed_;
+    QMap<int, float>    lanePressAnim_;
 
     int  score_;
     int  combo_;
@@ -127,10 +159,16 @@ private:
     int  perfectHits_;
     bool isPaused_;
     bool isRunning_;
+    bool isFinished_;
+    bool perspectiveEnabled_;
 
     QString currentSong_;
     QString playerName_;
     int     difficulty_;
+    float   fbHeight_;
+
+    QPixmap customBgPixmap_;
+    bool    customBackground_ = false;
 
     // ── HUD widgets ──
     QLabel      *scoreLabel_;
@@ -139,6 +177,20 @@ private:
     QLabel      *songLabel_;
     QPushButton *backButton_;
     QPushButton *pauseButton_;
+
+    // ── Countdown ──
+    int     countdownValue_;
+    QLabel *countdownLabel_;
+
+    // ── Finish overlay widgets ──
+    QLabel      *finishScoreLabel_;
+    QLabel      *finishComboLabel_;
+    QPushButton *finishMenuButton_;
+
+    // ── Audio ──
+    QMediaPlayer *mediaPlayer_;
+    QAudioOutput *audioOutput_;
+    QMap<QString, QString> songFileMap_;
 };
 
 #endif // GAME_WIDGET_H

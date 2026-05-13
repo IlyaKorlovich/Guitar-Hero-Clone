@@ -44,13 +44,29 @@ OptionsWidget::OptionsWidget(MainWindow *mainWindow, QWidget *parent)
     : QWidget(parent)
     , mainWindow_(mainWindow)
     , removeBgBtn_(nullptr)
+    , perspectiveCheck_(nullptr)
 {
     bgPixmap_ = QPixmap(":/images/background.png");
     setupUI();
     loadCurrentSettings();
 }
 
-// ─── paintEvent ──────────────────────────────────────────────────────────────
+// ── Background control ────────────────────────────────────────────────────────
+void OptionsWidget::setBackgroundPixmap(const QPixmap &px)
+{
+    customBgPixmap_   = px;
+    customBackground_ = true;
+    update();
+}
+
+void OptionsWidget::resetDefaultBackground()
+{
+    customBgPixmap_   = QPixmap();
+    customBackground_ = false;
+    update();
+}
+
+// ─── paintEvent ───────────────────────────────────────────────────────────────
 void OptionsWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
@@ -65,7 +81,14 @@ void OptionsWidget::paintEvent(QPaintEvent *event)
     p.fillRect(rect(), base);
 
     // GH characters — subtle background texture
-    if (!bgPixmap_.isNull()) {
+    if (customBackground_ && !customBgPixmap_.isNull()) {
+        QPixmap sc = customBgPixmap_.scaled(
+            size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.setOpacity(0.75);
+        p.drawPixmap((width() - sc.width()) / 2,
+                     (height() - sc.height()) / 2, sc);
+        p.setOpacity(1.0);
+    } else if (!bgPixmap_.isNull()) {
         QPixmap sc = bgPixmap_.scaled(
             QSize(99999, height()), Qt::KeepAspectRatio, Qt::SmoothTransformation);
         p.setOpacity(0.13);
@@ -278,7 +301,7 @@ void OptionsWidget::setupUI()
         QHBoxLayout *bgRow = new QHBoxLayout();
         bgRow->setSpacing(10);
 
-        QPushButton *chooseBtn = new QPushButton("Choose Image\u2026", content);
+        QPushButton *chooseBtn = new QPushButton("Choose Image…", content);
         chooseBtn->setFixedHeight(40);
         chooseBtn->setCursor(Qt::PointingHandCursor);
         chooseBtn->setStyleSheet(BTN_GHOST);
@@ -373,6 +396,32 @@ void OptionsWidget::setupUI()
     cl->addWidget(makeSep(content));
     cl->addSpacing(20);
 
+    // ═══════════════════════════════════════════════════════════════════════════
+    // SECTION: FRETBOARD STYLE
+    // ═══════════════════════════════════════════════════════════════════════════
+    cl->addWidget(secLabel("\u2b21", "FRETBOARD STYLE", "#FF8C35", content));
+    cl->addSpacing(10);
+
+    perspectiveCheck_ = new QCheckBox("Perspective (tilted)", content);
+    perspectiveCheck_->setStyleSheet(
+        "QCheckBox{ color:#D0CCF0; font-size:13px; spacing:8px; background:transparent; }"
+        "QCheckBox::indicator{ width:16px; height:16px; }"
+        "QCheckBox::indicator:checked{ background:#FF8C35; border-radius:3px; }"
+        "QCheckBox::indicator:unchecked{ background:rgba(255,255,255,0.10); border-radius:3px; }");
+    // Initial state from saved settings
+    {
+        GameSettings &s = mainWindow_->gameWidget()->getSettings();
+        perspectiveCheck_->setChecked(s.perspectiveEnabled);
+    }
+    connect(perspectiveCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        mainWindow_->gameWidget()->getSettings().perspectiveEnabled = checked;
+        mainWindow_->gameWidget()->saveSettings();
+    });
+    cl->addWidget(perspectiveCheck_);
+    cl->addSpacing(22);
+    cl->addWidget(makeSep(content));
+    cl->addSpacing(20);
+
     // ══════════════════════════════════════════════════════════════════════════
     // SECTION: RESET DATA
     // ══════════════════════════════════════════════════════════════════════════
@@ -437,6 +486,24 @@ void OptionsWidget::loadCurrentSettings()
     for (int i = 0; i < 5; ++i) {
         if (keyEdits_.contains(i) && s.keyMapping.contains(i))
             keyEdits_[i]->setKeySequence(QKeySequence(s.keyMapping[i]));
+    }
+
+    // Update perspective checkbox to reflect current settings
+    if (perspectiveCheck_)
+        perspectiveCheck_->setChecked(s.perspectiveEnabled);
+
+    // Restore background label and button state from saved settings
+    QString bg = mainWindow_->currentBackground();
+    if (!bg.isEmpty() && removeBgBtn_ && backgroundLabel_) {
+        backgroundLabel_->setText(QFileInfo(bg).fileName());
+        backgroundLabel_->setStyleSheet(
+            "QLabel{ color:rgba(100,220,100,0.85); font-size:13px; background:transparent; }");
+        removeBgBtn_->setEnabled(true);
+    } else if (removeBgBtn_ && backgroundLabel_) {
+        backgroundLabel_->setText("Default (built-in artwork)");
+        backgroundLabel_->setStyleSheet(
+            "QLabel{ color:rgba(160,150,200,0.60); font-size:13px; background:transparent; }");
+        removeBgBtn_->setEnabled(false);
     }
 }
 

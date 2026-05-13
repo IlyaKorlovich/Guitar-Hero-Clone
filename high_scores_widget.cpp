@@ -9,28 +9,65 @@
 #include <QSet>
 #include <QPainter>
 #include <QLinearGradient>
+#include <QRadialGradient>
+#include <algorithm>
 
 HighScoresWidget::HighScoresWidget(MainWindow *mainWindow, QWidget *parent)
     : QWidget(parent)
     , mainWindow_(mainWindow)
 {
-    songs_ << "Rock Anthem" << "Metal Fury" << "Blues Night";
+    songs_ << "gazan 67" << "kai angel - are you happy" << "2hollis - poster boy";
     setupUI();
     loadScores();
 }
 
-// ── Dark overlay so content stays readable over any background ────────────────
+// ── Background control ────────────────────────────────────────────────────────
+void HighScoresWidget::setBackgroundPixmap(const QPixmap &px)
+{
+    customBgPixmap_   = px;
+    customBackground_ = true;
+    update();
+}
+
+void HighScoresWidget::resetDefaultBackground()
+{
+    customBgPixmap_   = QPixmap();
+    customBackground_ = false;
+    update();
+}
+
 void HighScoresWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter p(this);
-    QLinearGradient g(0, 0, 0, height());
-    g.setColorAt(0.0, QColor(0, 0, 0, 110));
-    g.setColorAt(1.0, QColor(0, 0, 0, 60));
-    p.fillRect(rect(), g);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    // Dark base
+    QLinearGradient base(0, 0, 0, height());
+    base.setColorAt(0.0, QColor( 6,  3, 18));
+    base.setColorAt(0.5, QColor(10,  6, 26));
+    base.setColorAt(1.0, QColor( 4,  2, 12));
+    p.fillRect(rect(), base);
+
+    if (customBackground_ && !customBgPixmap_.isNull()) {
+        QPixmap sc = customBgPixmap_.scaled(
+            size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.setOpacity(0.75);
+        p.drawPixmap((width() - sc.width()) / 2,
+                     (height() - sc.height()) / 2, sc);
+        p.setOpacity(1.0);
+    }
+
+    // Dark overlay so table stays readable
+    p.fillRect(rect(), QColor(0, 0, 10, customBackground_ ? 160 : 110));
+
+    // Edge vignette
+    QRadialGradient vig(width() / 2.0, height() / 2.0, qMax(width(), height()) * 0.72);
+    vig.setColorAt(0.50, Qt::transparent);
+    vig.setColorAt(1.0,  QColor(0, 0, 0, 200));
+    p.fillRect(rect(), vig);
 }
 
-// ── setupUI ───────────────────────────────────────────────────────────────────
 void HighScoresWidget::setupUI()
 {
     setStyleSheet("background: transparent;");
@@ -39,7 +76,6 @@ void HighScoresWidget::setupUI()
     root->setContentsMargins(50, 40, 50, 36);
     root->setSpacing(0);
 
-    // ── Title ─────────────────────────────────────────────────────────────────
     QLabel *title = new QLabel("HIGH SCORES", this);
     title->setAlignment(Qt::AlignCenter);
     title->setStyleSheet(
@@ -54,7 +90,6 @@ void HighScoresWidget::setupUI()
     root->addWidget(div);
     root->addSpacing(22);
 
-    // ── Tab widget ────────────────────────────────────────────────────────────
     tabWidget_ = new QTabWidget(this);
     tabWidget_->setStyleSheet(
         "QTabWidget::pane{"
@@ -87,7 +122,7 @@ void HighScoresWidget::setupUI()
 
     const QString tableStyle =
         "QTableWidget{"
-        " background:rgba(14,10,30,0);"  // transparent — pane shows through
+        " background:rgba(14,10,30,0);"
         " color:#D0CCF0;"
         " gridline-color:rgba(80,65,120,0.35);"
         " border:none;"
@@ -127,13 +162,14 @@ void HighScoresWidget::setupUI()
         table->setShowGrid(true);
         table->setAlternatingRowColors(false);
         table->setFrameShape(QFrame::NoFrame);
+        table->setSortingEnabled(true);
+
         tabWidget_->addTab(table, song);
     }
 
     root->addWidget(tabWidget_);
     root->addSpacing(20);
 
-    // ── Back button ───────────────────────────────────────────────────────────
     QHBoxLayout *btnRow = new QHBoxLayout();
     backButton_ = new QPushButton("\u2190  BACK TO MENU", this);
     backButton_->setFixedSize(200, 50);
@@ -156,51 +192,26 @@ void HighScoresWidget::setupUI()
     root->addLayout(btnRow);
 }
 
-// ── Score logic (unchanged) ───────────────────────────────────────────────────
 void HighScoresWidget::loadScores()
 {
-    QFile file(QDir::home().filePath(".guitar_hero_scores.json"));
-    if (file.open(QIODevice::ReadOnly)) {
-        QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        QJsonArray arr = doc.array();
-        allScores_.clear();
-        QSet<QString> uniqueKeys;
-        for (const QJsonValue &val : arr) {
-            ScoreEntry entry = ScoreEntry::fromJson(val.toObject());
-            QString key = entry.playerName + "|" + entry.song + "|" +
-                         QString::number(entry.difficulty) + "|" + entry.dateTime;
-            if (!uniqueKeys.contains(key)) {
-                uniqueKeys.insert(key);
-                allScores_[entry.song].append(entry);
-            }
+    allScores_.clear();
+    
+    // Загружаем рекорды из базы данных
+    for (const QString &song : songs_) {
+        QList<ScoreEntry> scores = DatabaseManager::instance().getScoresForSong(song, 50);
+        for (const ScoreEntry &entry : scores) {
+            allScores_[song].append(entry);
         }
-        for (auto &songScores : allScores_) {
-            std::sort(songScores.begin(), songScores.end(),
-                     [](const ScoreEntry &a, const ScoreEntry &b){ return a.score > b.score; });
-            while (songScores.size() > 50) songScores.removeLast();
-        }
-        saveScores();
     }
-    for (const QString &song : songs_) updateTable(song);
+    
+    for (const QString &song : songs_)
+        updateTable(song);
 }
 
 void HighScoresWidget::saveScores()
 {
-    QJsonArray arr;
-    QSet<QString> savedKeys;
-    for (const auto &songScores : allScores_) {
-        for (const ScoreEntry &entry : songScores) {
-            QString key = entry.playerName + "|" + entry.song + "|" +
-                         QString::number(entry.difficulty) + "|" + entry.dateTime;
-            if (!savedKeys.contains(key)) {
-                savedKeys.insert(key);
-                arr.append(entry.toJson());
-            }
-        }
-    }
-    QFile file(QDir::home().filePath(".guitar_hero_scores.json"));
-    if (file.open(QIODevice::WriteOnly))
-        file.write(QJsonDocument(arr).toJson());
+    // Сохранение теперь происходит автоматически в базу данных при добавлении рекордов
+    // Этот метод оставлен для совместимости
 }
 
 void HighScoresWidget::addScore(const QString &playerName, int score, int maxCombo,
@@ -214,30 +225,30 @@ void HighScoresWidget::addScore(const QString &playerName, int score, int maxCom
     entry.song       = song;
     entry.dateTime   = QDateTime::currentDateTime().toString("MM.dd.yyyy HH:mm");
 
-    QString key = entry.playerName + "|" + entry.song + "|" +
-                 QString::number(entry.difficulty) + "|" + entry.dateTime;
-    for (const ScoreEntry &ex : allScores_[song]) {
-        QString ek = ex.playerName + "|" + ex.song + "|" +
-                     QString::number(ex.difficulty) + "|" + ex.dateTime;
-        if (ek == key) return;
+    // Добавляем рекорд в базу данных
+    if (DatabaseManager::instance().addScore(entry)) {
+        // Обновляем локальный кэш
+        allScores_[song].append(entry);
+        std::sort(allScores_[song].begin(), allScores_[song].end(),
+                 [](const ScoreEntry &a, const ScoreEntry &b){ return a.score > b.score; });
+        while (allScores_[song].size() > 50) allScores_[song].removeLast();
+        updateTable(song);
     }
-    allScores_[song].append(entry);
-    std::sort(allScores_[song].begin(), allScores_[song].end(),
-             [](const ScoreEntry &a, const ScoreEntry &b){ return a.score > b.score; });
-    while (allScores_[song].size() > 50) allScores_[song].removeLast();
-    saveScores();
-    updateTable(song);
 }
 
 void HighScoresWidget::clearAllScores()
 {
-    allScores_.clear();
-    QFile file(QDir::home().filePath(".guitar_hero_scores.json"));
-    if (file.exists()) file.remove();
-    for (const QString &song : songs_) updateTable(song);
+    if (DatabaseManager::instance().clearAllScores()) {
+        allScores_.clear();
+        for (const QString &song : songs_)
+            updateTable(song);
+    }
 }
 
-void HighScoresWidget::refreshScores() { loadScores(); }
+void HighScoresWidget::refreshScores()
+{
+    loadScores();
+}
 
 void HighScoresWidget::updateTable(const QString &song)
 {
@@ -246,44 +257,50 @@ void HighScoresWidget::updateTable(const QString &song)
     QTableWidget *table = qobject_cast<QTableWidget*>(tabWidget_->widget(idx));
     if (!table) return;
 
-    QList<ScoreEntry> &scores = allScores_[song];
+    table->setSortingEnabled(false);
+
+    const QList<ScoreEntry> &scores = allScores_[song];
     table->setRowCount(scores.size());
 
     for (int i = 0; i < scores.size(); ++i) {
         const ScoreEntry &e = scores[i];
 
-        auto makeItem = [](const QString &txt, Qt::Alignment align = Qt::AlignCenter) {
-            QTableWidgetItem *it = new QTableWidgetItem(txt);
-            it->setTextAlignment(align);
-            it->setFlags(it->flags() & ~Qt::ItemIsEditable);
-            return it;
-        };
+        auto *rankItem = new QTableWidgetItem(QString::number(i + 1));
+        rankItem->setTextAlignment(Qt::AlignCenter);
+        rankItem->setFlags(rankItem->flags() & ~Qt::ItemIsEditable);
+        rankItem->setForeground(i < 3 ? QColor("#FFD700") : QColor("#6A6688"));
+        table->setItem(i, 0, rankItem);
 
-        // Rank
-        QTableWidgetItem *rank = makeItem(QString::number(i + 1));
-        rank->setForeground(i < 3 ? QColor("#FFD700") : QColor("#6A6688"));
-        table->setItem(i, 0, rank);
+        auto *nameItem = new QTableWidgetItem(e.playerName);
+        nameItem->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        nameItem->setFlags(nameItem->flags() & ~Qt::ItemIsEditable);
+        nameItem->setForeground(QColor("#E0DCF8"));
+        table->setItem(i, 1, nameItem);
 
-        // Player
-        QTableWidgetItem *name = makeItem(e.playerName, Qt::AlignLeft | Qt::AlignVCenter);
-        name->setForeground(QColor("#E0DCF8"));
-        table->setItem(i, 1, name);
+        auto *diffItem = new DifficultyItem(difficultyIcon(e.difficulty), e.difficulty);
+        diffItem->setTextAlignment(Qt::AlignCenter);
+        diffItem->setFlags(diffItem->flags() & ~Qt::ItemIsEditable);
+        table->setItem(i, 2, diffItem);
 
-        // Difficulty
-        table->setItem(i, 2, makeItem(difficultyIcon(e.difficulty)));
+        auto *scoreItem = new NumericItem(QString::number(e.score), e.score);
+        scoreItem->setTextAlignment(Qt::AlignCenter);
+        scoreItem->setFlags(scoreItem->flags() & ~Qt::ItemIsEditable);
+        scoreItem->setForeground(QColor("#50E080"));
+        table->setItem(i, 3, scoreItem);
 
-        // Score
-        QTableWidgetItem *sc = makeItem(QString::number(e.score));
-        sc->setForeground(QColor("#50E080"));
-        table->setItem(i, 3, sc);
-
-        // Date
-        QTableWidgetItem *dt = makeItem(e.dateTime);
-        dt->setForeground(QColor("#6A6688"));
-        table->setItem(i, 4, dt);
+        QDateTime dt = QDateTime::fromString(e.dateTime, "MM.dd.yyyy HH:mm");
+        if (!dt.isValid()) dt = QDateTime();
+        auto *dateItem = new DateTimeItem(e.dateTime, dt);
+        dateItem->setTextAlignment(Qt::AlignCenter);
+        dateItem->setFlags(dateItem->flags() & ~Qt::ItemIsEditable);
+        dateItem->setForeground(QColor("#6A6688"));
+        table->setItem(i, 4, dateItem);
 
         table->setRowHeight(i, 36);
     }
+
+    table->setSortingEnabled(true);
+    table->sortByColumn(3, Qt::DescendingOrder);
 }
 
 QString HighScoresWidget::difficultyIcon(int difficulty) const

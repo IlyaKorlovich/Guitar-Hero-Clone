@@ -10,9 +10,9 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QFrame>
-#include <QSlider>
 #include <QKeySequenceEdit>
 #include <QScrollArea>
+#include <QCheckBox>
 #include <QPixmap>
 #include <QMap>
 
@@ -24,6 +24,9 @@ class OptionsWidget : public QWidget
 
 public:
     explicit OptionsWidget(MainWindow *mainWindow, QWidget *parent = nullptr);
+
+    void setBackgroundPixmap(const QPixmap &px);
+    void resetDefaultBackground();
 
 signals:
     void backClicked();
@@ -49,11 +52,14 @@ private:
 
     MainWindow   *mainWindow_;
     QPixmap       bgPixmap_;          // background.png for the overlay
+    QPixmap       customBgPixmap_;    // user-chosen image
+    bool          customBackground_ = false;
     QLineEdit    *nameEdit_;
     QSlider      *volumeSlider_;
     QLabel       *volumeLabel_;
     QLabel       *backgroundLabel_;
     QPushButton  *removeBgBtn_;
+    QCheckBox    *perspectiveCheck_;
     QMap<int, QKeySequenceEdit*> keyEdits_;
 };
 

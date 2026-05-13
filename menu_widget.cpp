@@ -475,10 +475,15 @@ void MenuWidget::resizeEvent(QResizeEvent *event)
     optionsBtn_->setFixedSize(btnW, btnH);
     exitBtn_->setFixedSize(btnW, btnH);
 
-    playBtn_->setGeometry(btnX, startY,                                   btnW, btnH + 4);
-    highScoresBtn_->setGeometry(btnX, startY + (btnH+4) + spacing,        btnW, btnH);
-    optionsBtn_->setGeometry(btnX,    startY + (btnH+4) + (btnH+spacing), btnW, btnH);
-    exitBtn_->setGeometry(btnX,       startY + (btnH+4) + (btnH+spacing)*2, btnW, btnH);
+    int y0 = startY;
+    int y1 = y0 + (btnH + 4) + spacing;
+    int y2 = y1 + btnH + spacing;
+    int y3 = y2 + btnH + spacing;
+
+    playBtn_->setGeometry(btnX, y0, btnW, btnH + 4);
+    highScoresBtn_->setGeometry(btnX, y1, btnW, btnH);
+    optionsBtn_->setGeometry(btnX,    y2, btnW, btnH);
+    exitBtn_->setGeometry(btnX,       y3, btnW, btnH);
 }
 
 // ─── Position calculators (unchanged) ────────────────────────────────────────

@@ -39,10 +39,25 @@ SongSelectWidget::SongSelectWidget(MainWindow *mainWindow, QWidget *parent)
     , selectedSong_(0)
     , selectedDifficulty_(1)
 {
-    songs_     << "Rock Anthem" << "Metal Fury" << "Blues Night";
+    songs_     << "gazan 67" << "kai angel - are you happy" << "2hollis - poster boy";
     songIcons_ << "\U0001f3b8"  << "\U0001f918"  << "\U0001f3b7";
     bgPixmap_ = QPixmap(":/images/background.png");
     setupUI();
+}
+
+// ── Background control ────────────────────────────────────────────────────────
+void SongSelectWidget::setBackgroundPixmap(const QPixmap &px)
+{
+    customBgPixmap_  = px;
+    customBackground_ = true;
+    update();
+}
+
+void SongSelectWidget::resetDefaultBackground()
+{
+    customBgPixmap_   = QPixmap();
+    customBackground_ = false;
+    update();
 }
 
 // ── paintEvent ────────────────────────────────────────────────────────────────
@@ -61,7 +76,14 @@ void SongSelectWidget::paintEvent(QPaintEvent *event)
     p.fillRect(rect(), base);
 
     // 2. GH characters art — centred, semi-transparent
-    if (!bgPixmap_.isNull()) {
+    if (customBackground_ && !customBgPixmap_.isNull()) {
+        QPixmap sc = customBgPixmap_.scaled(
+            size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.setOpacity(0.75);
+        p.drawPixmap((width() - sc.width()) / 2,
+                     (height() - sc.height()) / 2, sc);
+        p.setOpacity(1.0);
+    } else if (!bgPixmap_.isNull()) {
         QPixmap sc = bgPixmap_.scaled(
             QSize(99999, height()), Qt::KeepAspectRatio,
             Qt::SmoothTransformation);

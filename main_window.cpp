@@ -4,6 +4,7 @@
 #include "high_scores_widget.h"
 #include "options_widget.h"
 #include "song_select_widget.h"
+#include "database_manager.h"
 #include <QApplication>
 #include <QScreen>
 #include <QJsonDocument>
@@ -13,6 +14,7 @@
 #include <QPixmap>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QDebug>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -23,20 +25,24 @@ MainWindow::MainWindow(QWidget *parent)
 {
     setWindowTitle("Guitar Hero");
     
-    // Устанавливаем размер как у screensaver
+    // Инициализируем базу данных при запуске приложения
+    if (!DatabaseManager::instance().initialize()) {
+        qWarning() << "Failed to initialize database:" << DatabaseManager::instance().getLastError();
+    } else {
+        qDebug() << "Database initialized successfully";
+    }
+    
     QScreen *screen = QApplication::primaryScreen();
     if (screen) {
         QRect screenGeometry = screen->geometry();
         resize(screenGeometry.width(), screenGeometry.height());
     }
     
-    // No global stylesheet — we use palette + per-widget styles
     setAutoFillBackground(true);
     
     loadSettings();
     setupUI();
     
-    // Применяем фон если есть
     if (!currentBackground_.isEmpty()) {
         applyBackground();
     }
@@ -80,7 +86,7 @@ void MainWindow::setupUI()
         currentBackground_ = path;
         applyBackground();
         saveSettings();
-        emit backgroundChanged(path);   // notify any listener (e.g. MenuWidget)
+        emit backgroundChanged(path);
     });
     connect(optionsWidget_, &OptionsWidget::nameChanged, this, [this](const QString &name) {
         playerName_ = name;
@@ -89,6 +95,8 @@ void MainWindow::setupUI()
     connect(optionsWidget_, &OptionsWidget::volumeChanged, this, [this](int vol) {
         volume_ = vol;
         saveSettings();
+        if (gameWidget_)
+            gameWidget_->setVolume(vol);
     });
     connect(optionsWidget_, &OptionsWidget::resetScoresClicked, this, [this]() {
         highScoresWidget_->clearAllScores();
@@ -100,9 +108,11 @@ void MainWindow::setupUI()
     
     // Game connections
     connect(gameWidget_, &GameWidget::backToMenu, this, [this]() {
-        gameWidget_->stopGame();
+        // Не вызываем stopGame, так как игра уже остановлена
+        // Просто переключаемся на меню
         showMenu();
     });
+    
     connect(gameWidget_, &GameWidget::gameFinished, this, &MainWindow::onGameFinished);
 }
 
@@ -110,18 +120,21 @@ void MainWindow::applyBackground()
 {
     if (currentBackground_.isEmpty()) {
         rawBgPixmap_ = QPixmap();
-        // Restore dark default for stackedWidget
         stackedWidget_->setStyleSheet("");
         QPalette pal;
         pal.setColor(QPalette::Window, QColor("#1a1a2e"));
         stackedWidget_->setPalette(pal);
         stackedWidget_->setAutoFillBackground(true);
         menuWidget_->resetDefaultBackground();
+        songSelectWidget_->resetDefaultBackground();
+        highScoresWidget_->resetDefaultBackground();
+        optionsWidget_->resetDefaultBackground();
+        gameWidget_->resetDefaultBackground();
         return;
     }
 
     QPixmap raw(currentBackground_);
-    if (raw.isNull()) return;  // file not found / invalid
+    if (raw.isNull()) return;
 
     rawBgPixmap_ = raw;
     applyScaledBackground();
@@ -131,31 +144,31 @@ void MainWindow::applyScaledBackground()
 {
     if (rawBgPixmap_.isNull()) return;
 
-    QPixmap scaled = rawBgPixmap_.scaled(
-        stackedWidget_->size(),
-        Qt::KeepAspectRatioByExpanding,
-        Qt::SmoothTransformation);
-
-    // Apply to stackedWidget so transparent child pages see it
-    stackedWidget_->setStyleSheet("");  // clear any stylesheet that would override palette
+    // Let each widget draw its own background — just clear the stacked palette
+    stackedWidget_->setStyleSheet("");
     QPalette pal;
-    pal.setBrush(QPalette::Window, QBrush(scaled));
+    pal.setColor(QPalette::Window, QColor(6, 3, 18));
     stackedWidget_->setPalette(pal);
     stackedWidget_->setAutoFillBackground(true);
 
-    // MenuWidget draws its own background — update it directly
     menuWidget_->setBackgroundPixmap(rawBgPixmap_);
+    songSelectWidget_->setBackgroundPixmap(rawBgPixmap_);
+    highScoresWidget_->setBackgroundPixmap(rawBgPixmap_);
+    optionsWidget_->setBackgroundPixmap(rawBgPixmap_);
+    gameWidget_->setBackgroundPixmap(rawBgPixmap_);
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    if (!rawBgPixmap_.isNull())
-        applyScaledBackground();
 }
 
 void MainWindow::showMenu()
 {
+    // Убедимся что игра полностью остановлена
+    if (gameWidget_) {
+        gameWidget_->stopGame();
+    }
     stackedWidget_->setCurrentIndex(0);
 }
 
@@ -177,6 +190,10 @@ void MainWindow::showSongSelect()
 
 void MainWindow::startGame(const QString &song, int difficulty)
 {
+    // Устанавливаем громкость
+    if (gameWidget_)
+        gameWidget_->setVolume(volume_);
+    
     gameWidget_->startGame(song, difficulty, playerName_);
     stackedWidget_->setCurrentIndex(1);
 }
@@ -189,8 +206,12 @@ void MainWindow::exitGame()
 void MainWindow::onGameFinished(int score, int maxCombo, int perfectHits,
                                  const QString &song, int difficulty)
 {
+    // Сохраняем результат
     highScoresWidget_->addScore(playerName_, score, maxCombo, difficulty, song);
-    showMenu();
+    
+    // НЕ переключаемся на меню! 
+    // Панель завершения уже показывается в gameWidget_
+    // Просто сохраняем счёт и ждём, пока игрок нажмёт кнопку "RETURN TO MENU"
 }
 
 void MainWindow::setPlayerName(const QString &name)

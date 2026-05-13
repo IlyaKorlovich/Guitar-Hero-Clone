@@ -23,6 +23,7 @@ public:
     QString playerName() const { return playerName_; }
     void setPlayerName(const QString &name);
     int volume() const { return volume_; }
+    QString currentBackground() const { return currentBackground_; }
     GameWidget* gameWidget() { return gameWidget_; }
     
     void saveSettings();
