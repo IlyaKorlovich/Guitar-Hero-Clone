@@ -9,6 +9,8 @@
 #include <QPainter>
 #include <QLinearGradient>
 #include <QRadialGradient>
+#include <QDataStream>
+#include <QtMath>
 
 // ─── Button styles ────────────────────────────────────────────────────────────
 static const char *BTN_PRIMARY =
@@ -45,7 +47,11 @@ OptionsWidget::OptionsWidget(MainWindow *mainWindow, QWidget *parent)
     , mainWindow_(mainWindow)
     , removeBgBtn_(nullptr)
     , perspectiveCheck_(nullptr)
+    , previewPlayer_(new QMediaPlayer(this))
+    , previewOutput_(new QAudioOutput(this))
 {
+    previewPlayer_->setAudioOutput(previewOutput_);
+
     bgPixmap_ = QPixmap(":/images/background.png");
     setupUI();
     loadCurrentSettings();
@@ -266,6 +272,7 @@ void OptionsWidget::setupUI()
     volumeSlider_->setFixedHeight(28);
     volumeSlider_->setStyleSheet(SLIDER);
     connect(volumeSlider_, &QSlider::valueChanged, this, &OptionsWidget::onVolumeChanged);
+    connect(volumeSlider_, &QSlider::sliderReleased, this, &OptionsWidget::onVolumePreview);
 
     {
         QHBoxLayout *slRow = new QHBoxLayout();
@@ -548,6 +555,65 @@ void OptionsWidget::onVolumeChanged(int value)
 {
     volumeLabel_->setText(QString("%1%").arg(value));
     emit volumeChanged(value);
+}
+
+void OptionsWidget::onVolumePreview()
+{
+    int value = volumeSlider_->value();
+
+    // ── Генерируем синусоидальный тон 440 Гц, 0.4 сек ──
+    const int   sampleRate = 44100;
+    const int   numSamples = sampleRate * 4 / 10;  // 0.4 сек
+    const float frequency  = 440.0f;
+
+    QByteArray pcmData;
+    pcmData.resize(numSamples * 2);
+    qint16 *samples = reinterpret_cast<qint16*>(pcmData.data());
+
+    for (int i = 0; i < numSamples; ++i) {
+        float t      = static_cast<float>(i) / sampleRate;
+        float fade   = 1.0f - t / 0.4f;
+        float sample = qSin(2.0f * static_cast<float>(M_PI) * frequency * t) * fade;
+        samples[i]   = static_cast<qint16>(sample * 28000);
+    }
+
+    // ── Собираем WAV-заголовок ──
+    QByteArray wavData;
+    {
+        QDataStream ds(&wavData, QIODevice::WriteOnly);
+        ds.setByteOrder(QDataStream::LittleEndian);
+
+        quint32 dataSize  = static_cast<quint32>(pcmData.size());
+        quint32 chunkSize = 36 + dataSize;
+
+        ds.writeRawData("RIFF", 4);
+        ds << chunkSize;
+        ds.writeRawData("WAVE", 4);
+        ds.writeRawData("fmt ", 4);
+        ds << quint32(16);          // subchunk size
+        ds << quint16(1);           // PCM
+        ds << quint16(1);           // mono
+        ds << quint32(sampleRate);
+        ds << quint32(sampleRate * 2); // byte rate
+        ds << quint16(2);           // block align
+        ds << quint16(16);          // bits per sample
+        ds.writeRawData("data", 4);
+        ds << dataSize;
+        ds.writeRawData(pcmData.constData(), pcmData.size());
+    }
+
+    // ── Пишем во временный файл и воспроизводим ──
+    QString tmpPath = QDir::temp().filePath("gh_volume_preview.wav");
+    QFile tmpFile(tmpPath);
+    if (tmpFile.open(QIODevice::WriteOnly)) {
+        tmpFile.write(wavData);
+        tmpFile.close();
+    }
+
+    previewPlayer_->stop();
+    previewOutput_->setVolume(value / 100.0f);
+    previewPlayer_->setSource(QUrl::fromLocalFile(tmpPath));
+    previewPlayer_->play();
 }
 
 void OptionsWidget::onNameChanged(const QString &text)

@@ -95,6 +95,7 @@ private slots:
     void spawnNote();
     void updateGame();
     void onCountdownTick();
+    void onClockTick();
     void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
 
 private:
@@ -175,12 +176,18 @@ private:
     QLabel      *comboLabel_;
     QLabel      *multiplierLabel_;
     QLabel      *songLabel_;
+    QLabel      *timeLabel_;        // обратный отсчёт времени
     QPushButton *backButton_;
     QPushButton *pauseButton_;
 
     // ── Countdown ──
     int     countdownValue_;
     QLabel *countdownLabel_;
+
+    // ── Song duration / time remaining ──
+    QTimer *clockTimer_;       // тикает каждую секунду во время игры
+    int     songDurationSec_;  // полная длина песни в секундах
+    int     elapsedSec_;       // сколько секунд прошло
 
     // ── Finish overlay widgets ──
     QLabel      *finishScoreLabel_;
@@ -191,6 +198,7 @@ private:
     QMediaPlayer *mediaPlayer_;
     QAudioOutput *audioOutput_;
     QMap<QString, QString> songFileMap_;
+    QMap<QString, int>     songBpmMap_;   // BPM для каждой песни
 };
 
 #endif // GAME_WIDGET_H

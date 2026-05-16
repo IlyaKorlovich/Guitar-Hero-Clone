@@ -15,6 +15,8 @@
 #include <QCheckBox>
 #include <QPixmap>
 #include <QMap>
+#include <QMediaPlayer>
+#include <QAudioOutput>
 
 class MainWindow;
 
@@ -45,6 +47,7 @@ private slots:
     void onVolumeChanged(int value);
     void onNameChanged(const QString &text);
     void onKeyMappingChanged();
+    void onVolumePreview();
 
 private:
     void setupUI();
@@ -61,6 +64,9 @@ private:
     QPushButton  *removeBgBtn_;
     QCheckBox    *perspectiveCheck_;
     QMap<int, QKeySequenceEdit*> keyEdits_;
+
+    QMediaPlayer *previewPlayer_;
+    QAudioOutput *previewOutput_;
 };
 
 #endif // OPTIONS_WIDGET_H

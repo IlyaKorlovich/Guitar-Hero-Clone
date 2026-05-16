@@ -16,7 +16,7 @@ HighScoresWidget::HighScoresWidget(MainWindow *mainWindow, QWidget *parent)
     : QWidget(parent)
     , mainWindow_(mainWindow)
 {
-    songs_ << "gazan 67" << "kai angel - are you happy" << "2hollis - poster boy";
+    songs_ << "gazan 67" << "A4 - KIDS" << "2hollis - poster boy";
     setupUI();
     loadScores();
 }

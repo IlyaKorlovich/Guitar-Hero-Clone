@@ -41,6 +41,9 @@ GameWidget::GameWidget(QWidget *parent)
     , isPaused_(false), isRunning_(false), isFinished_(false)
     , difficulty_(1)
     , fbHeight_(0)
+    , clockTimer_(nullptr)
+    , songDurationSec_(0)
+    , elapsedSec_(0)
 {
     setFocusPolicy(Qt::StrongFocus);
     setStyleSheet("background-color: #080510;");
@@ -69,6 +72,12 @@ GameWidget::GameWidget(QWidget *parent)
     multiplierLabel_->setAlignment(Qt::AlignCenter);
     multiplierLabel_->hide();
     songLabel_ = mkLabel("", panelCss);
+
+    timeLabel_ = mkLabel("", 
+        "QLabel { color:#A0C8FF; font-size:16px; font-weight:bold;"
+        " background:rgba(0,0,0,150); padding:5px 12px; border-radius:8px; }");
+    timeLabel_->setAlignment(Qt::AlignCenter);
+    timeLabel_->hide();
 
     backButton_ = new QPushButton("\u2630 Menu", this);
     backButton_->setStyleSheet(
@@ -142,6 +151,11 @@ GameWidget::GameWidget(QWidget *parent)
     countdownTimer_->setInterval(1000);
     connect(countdownTimer_, &QTimer::timeout, this, &GameWidget::onCountdownTick);
 
+    // ─── Clock timer (обратный отсчёт времени песни) ──
+    clockTimer_ = new QTimer(this);
+    clockTimer_->setInterval(1000);
+    connect(clockTimer_, &QTimer::timeout, this, &GameWidget::onClockTick);
+
     // ─── Audio setup ──
     mediaPlayer_->setAudioOutput(audioOutput_);
     audioOutput_->setVolume(0.8);
@@ -151,8 +165,13 @@ GameWidget::GameWidget(QWidget *parent)
     // ─── Song → file mapping ──
     QString musicDir = QDir::currentPath() + "/music/";
     songFileMap_["gazan 67"]              = musicDir + "song1.mp3";
-    songFileMap_["kai angel - are you happy"] = musicDir + "song2.mp3";
+    songFileMap_["A4 - KIDS"]             = musicDir + "song2.mp3";
     songFileMap_["2hollis - poster boy"]  = musicDir + "song3.mp3";
+
+    // ─── Song → BPM mapping ──
+    songBpmMap_["gazan 67"]              = 120;
+    songBpmMap_["A4 - KIDS"]             = 142;
+    songBpmMap_["2hollis - poster boy"]  = 111;
 
     loadSettings();
     perspectiveEnabled_ = settings_.perspectiveEnabled;
@@ -247,6 +266,7 @@ void GameWidget::updateLayout()
     fbHeight_ = getFretboardHeight();
     scoreLabel_->setGeometry(20, 20, 220, 44);
     comboLabel_->setGeometry(20, 68, 220, 38);
+    timeLabel_->setGeometry(20, 110, 220, 32);
     multiplierLabel_->setGeometry(width()/2 - 130, height()/2 - 55, 260, 60);
     int sw = qMin(420, width() - 300);
     songLabel_->setGeometry(width()/2 - sw/2, 20, sw, 42);
@@ -320,6 +340,10 @@ void GameWidget::startGame(const QString &song, int difficulty,
     gameTimer_->stop();
     spawnTimer_->stop();
     mediaPlayer_->stop();
+    clockTimer_->stop();
+    elapsedSec_     = 0;
+    songDurationSec_ = 0;
+    timeLabel_->hide();
 
     updateLayout();
     startCountdown();
@@ -334,6 +358,7 @@ void GameWidget::stopGame()
     isFinished_ = false;
     gameTimer_->stop();
     spawnTimer_->stop();
+    clockTimer_->stop();
     countdownTimer_->stop();
     mediaPlayer_->stop();
     activeNotes_.clear();
@@ -361,6 +386,7 @@ void GameWidget::pauseGame()
     isPaused_ = true;
     gameTimer_->stop();
     spawnTimer_->stop();
+    clockTimer_->stop();
     mediaPlayer_->pause();
     pauseButton_->setText("\u25b6 Resume");
     update();
@@ -373,11 +399,15 @@ void GameWidget::resumeGame()
     pauseButton_->setText("\u23f8 Pause");
     mediaPlayer_->play();
     gameTimer_->start(16);
+    clockTimer_->start(1000);
+
+    int bpm    = songBpmMap_.value(currentSong_, 120);
+    int beatMs = 60000 / bpm;
     switch (difficulty_) {
-        case 0: spawnTimer_->start(1100); break;
-        case 1: spawnTimer_->start(750);  break;
-        case 2: spawnTimer_->start(480);  break;
-        default: spawnTimer_->start(750); break;
+        case 0: spawnTimer_->start(beatMs * 2); break;
+        case 1: spawnTimer_->start(beatMs);     break;
+        case 2: spawnTimer_->start(beatMs / 2); break;
+        default: spawnTimer_->start(beatMs);    break;
     }
     setFocus();
     update();
@@ -1588,6 +1618,48 @@ void GameWidget::onCountdownTick()
     }
 }
 
+void GameWidget::onClockTick()
+{
+    if (!isRunning_ || isPaused_ || isFinished_) return;
+
+    elapsedSec_++;
+
+    // Если длительность ещё не пришла — пробуем взять из плеера напрямую
+    if (songDurationSec_ == 0) {
+        qint64 dur = mediaPlayer_->duration();
+        if (dur > 0)
+            songDurationSec_ = static_cast<int>(dur / 1000);
+    }
+
+    int remaining = (songDurationSec_ > 0)
+                    ? qMax(0, songDurationSec_ - elapsedSec_)
+                    : -1;
+
+    if (remaining >= 0) {
+        int m = remaining / 60;
+        int s = remaining % 60;
+
+        // Цвет меняется: белый → жёлтый → красный в последние 10 сек
+        QString color = "#A0C8FF";
+        if (remaining <= 10)  color = "#FF4444";
+        else if (remaining <= 30) color = "#FFD700";
+
+        timeLabel_->setStyleSheet(QString(
+            "QLabel { color:%1; font-size:16px; font-weight:bold;"
+            " background:rgba(0,0,0,150); padding:5px 12px; border-radius:8px; }")
+            .arg(color));
+
+        timeLabel_->setText(QString("\u23f1 %1:%2")
+            .arg(m)
+            .arg(s, 2, 10, QChar('0')));
+
+        if (remaining == 0) {
+            clockTimer_->stop();
+            showFinishOverlay();
+        }
+    }
+}
+
 void GameWidget::startMusicAndGame()
 {
     QString filePath = songFileMap_.value(currentSong_);
@@ -1596,12 +1668,33 @@ void GameWidget::startMusicAndGame()
         mediaPlayer_->play();
     }
 
+    // ── Длительность песни — получаем после начала воспроизведения ──
+    // QMediaPlayer даёт duration() в мс, но может быть 0 сразу после play().
+    // Используем connect на durationChanged чтобы поймать реальное значение.
+    connect(mediaPlayer_, &QMediaPlayer::durationChanged, this,
+            [this](qint64 durationMs) {
+                if (durationMs > 0 && songDurationSec_ == 0) {
+                    songDurationSec_ = static_cast<int>(durationMs / 1000);
+                }
+            }, Qt::SingleShotConnection);
+
+    elapsedSec_ = 0;
+    clockTimer_->start(1000);
+    timeLabel_->show();
+
+    // ── Интервал спавна из BPM ──────────────────────────────────────────────
+    int bpm    = songBpmMap_.value(currentSong_, 120);
+    int beatMs = 60000 / bpm;
+
+    int spawnMs = 0;
     switch (difficulty_) {
-        case 0: settings_.noteSpeed = 4; spawnTimer_->start(1100); break;
-        case 1: settings_.noteSpeed = 6; spawnTimer_->start(750);  break;
-        case 2: settings_.noteSpeed = 9; spawnTimer_->start(480);  break;
-        default: settings_.noteSpeed = 6; spawnTimer_->start(750); break;
+        case 0: settings_.noteSpeed = 4; spawnMs = beatMs * 2; break;
+        case 1: settings_.noteSpeed = 6; spawnMs = beatMs;     break;
+        case 2: settings_.noteSpeed = 9; spawnMs = beatMs / 2; break;
+        default: settings_.noteSpeed = 6; spawnMs = beatMs;    break;
     }
+
+    spawnTimer_->start(spawnMs);
     gameTimer_->start(16);
 }
 

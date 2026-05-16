@@ -39,7 +39,7 @@ SongSelectWidget::SongSelectWidget(MainWindow *mainWindow, QWidget *parent)
     , selectedSong_(0)
     , selectedDifficulty_(1)
 {
-    songs_     << "gazan 67" << "kai angel - are you happy" << "2hollis - poster boy";
+    songs_     << "gazan 67" << "A4 - KIDS" << "2hollis - poster boy";
     songIcons_ << "\U0001f3b8"  << "\U0001f918"  << "\U0001f3b7";
     bgPixmap_ = QPixmap(":/images/background.png");
     setupUI();

@@ -32,11 +32,7 @@ MainWindow::MainWindow(QWidget *parent)
         qDebug() << "Database initialized successfully";
     }
     
-    QScreen *screen = QApplication::primaryScreen();
-    if (screen) {
-        QRect screenGeometry = screen->geometry();
-        resize(screenGeometry.width(), screenGeometry.height());
-    }
+    showFullScreen();
     
     setAutoFillBackground(true);
     
