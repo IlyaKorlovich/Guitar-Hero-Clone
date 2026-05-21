@@ -7,11 +7,6 @@
 #include <QPainter>
 #include <QKeyEvent>
 #include <QRandomGenerator>
-#include <QJsonObject>
-#include <QJsonDocument>
-#include <QJsonArray>
-#include <QFile>
-#include <QDir>
 #include <QLabel>
 #include <QPushButton>
 #include <QMap>
@@ -19,6 +14,9 @@
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include <QCoreApplication>
+#include <QFile>
+#include <QDir>
+#include "database_manager.h"
 
 // ─── Data Structures ──────────────────────────────────────────────────────────
 

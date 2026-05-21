@@ -1,10 +1,10 @@
 #include "game_widget.h"
+#include "database_manager.h"
 #include <QLinearGradient>
 #include <QRadialGradient>
 #include <QPen>
 #include <QDebug>
 #include <QtMath>
-#include <QJsonArray>
 #include <QPainterPath>
 #include <QFontMetrics>
 #include <QCoreApplication>
@@ -436,58 +436,41 @@ void GameWidget::resetDefaultBackground()
 // ─── Settings I/O ────────────────────────────────────────────────────────────
 void GameWidget::loadSettings()
 {
-    settings_.laneCount     = 5;
-    settings_.noteSpeed     = 6;
-    settings_.spawnInterval = 800;
-    settings_.keyMapping[0] = Qt::Key_A;
-    settings_.keyMapping[1] = Qt::Key_S;
-    settings_.keyMapping[2] = Qt::Key_D;
-    settings_.keyMapping[3] = Qt::Key_F;
-    settings_.keyMapping[4] = Qt::Key_G;
+    // Всегда устанавливаем дефолты сначала
+    settings_.laneCount          = 5;
+    settings_.noteSpeed          = 6;
+    settings_.spawnInterval      = 800;
+    settings_.keyMapping[0]      = Qt::Key_A;
+    settings_.keyMapping[1]      = Qt::Key_S;
+    settings_.keyMapping[2]      = Qt::Key_D;
+    settings_.keyMapping[3]      = Qt::Key_F;
+    settings_.keyMapping[4]      = Qt::Key_G;
     settings_.perspectiveEnabled = true;
 
-    QFile file(QDir::home().filePath(".guitar_hero_game.json"));
-    if (!file.open(QIODevice::ReadOnly)) return;
+    // Читаем из БД только если она открыта
+    DatabaseManager &db = DatabaseManager::instance();
+    if (!db.isOpen()) return;
 
-    QJsonObject obj = QJsonDocument::fromJson(file.readAll()).object();
-    settings_.laneCount     = obj["laneCount"].toInt(5);
-    settings_.spawnInterval = obj["spawnInterval"].toInt(800);
-    settings_.perspectiveEnabled = obj["perspectiveEnabled"].toBool(true);
-
-    QJsonObject keysObj = obj["keyMappings"].toObject();
-    if (!keysObj.isEmpty()) {
-        settings_.keyMapping.clear();
-        for (auto it = keysObj.begin(); it != keysObj.end(); ++it) {
-            int lane = it.key().toInt();
-            if (it.value().isArray()) {
-                QJsonArray arr = it.value().toArray();
-                if (!arr.isEmpty())
-                    settings_.keyMapping[lane] = arr[0].toInt();
-            } else {
-                settings_.keyMapping[lane] = it.value().toInt();
-            }
-        }
-    }
-
-    if (settings_.laneCount < 3) settings_.laneCount = 3;
-    if (settings_.laneCount > 5) settings_.laneCount = 5;
+    SettingsEntry s = db.loadSettings();
+    settings_.laneCount          = qBound(3, s.laneCount, 5);
+    settings_.spawnInterval      = s.spawnInterval;
+    settings_.perspectiveEnabled = s.perspectiveEnabled;
+    if (!s.keyMappings.isEmpty())
+        settings_.keyMapping = s.keyMappings;
 }
 
 void GameWidget::saveSettings()
 {
-    QJsonObject obj;
-    obj["laneCount"]     = settings_.laneCount;
-    obj["spawnInterval"] = settings_.spawnInterval;
-    obj["perspectiveEnabled"] = settings_.perspectiveEnabled;
+    DatabaseManager &db = DatabaseManager::instance();
+    if (!db.isOpen()) return;
 
-    QJsonObject keysObj;
-    for (auto it = settings_.keyMapping.begin(); it != settings_.keyMapping.end(); ++it)
-        keysObj[QString::number(it.key())] = it.value();
-    obj["keyMappings"] = keysObj;
-
-    QFile file(QDir::home().filePath(".guitar_hero_game.json"));
-    if (file.open(QIODevice::WriteOnly))
-        file.write(QJsonDocument(obj).toJson());
+    // Читаем текущие настройки чтобы не затереть playerName/volume/background
+    SettingsEntry s = db.loadSettings();
+    s.perspectiveEnabled = settings_.perspectiveEnabled;
+    s.laneCount          = settings_.laneCount;
+    s.spawnInterval      = settings_.spawnInterval;
+    s.keyMappings        = settings_.keyMapping;
+    db.saveSettings(s);
 }
 
 // ─── Spawn ───────────────────────────────────────────────────────────────────
@@ -767,20 +750,23 @@ void GameWidget::updateScore()
 // ─── Show finish overlay ─────────────────────────────────────────────────────
 void GameWidget::showFinishOverlay()
 {
+    if (isFinished_) return;  // защита от двойного вызова
     isFinished_ = true;
     gameTimer_->stop();
     spawnTimer_->stop();
-    
+    clockTimer_->stop();
+    mediaPlayer_->stop();
+
     finishScoreLabel_->setText(QString("FINAL SCORE: %1").arg(score_));
     finishComboLabel_->setText(QString("MAX COMBO: %1  |  PERFECT: %2").arg(maxCombo_).arg(perfectHits_));
-    
+
     finishScoreLabel_->show();
     finishComboLabel_->show();
     finishMenuButton_->show();
     finishScoreLabel_->raise();
     finishComboLabel_->raise();
     finishMenuButton_->raise();
-    
+
     updateLayout();
     emit gameFinished(score_, maxCombo_, perfectHits_, currentSong_, difficulty_);
     update();
@@ -1700,7 +1686,7 @@ void GameWidget::startMusicAndGame()
 
 void GameWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
 {
-    if (status == QMediaPlayer::EndOfMedia) {
+    if (status == QMediaPlayer::EndOfMedia && !isFinished_) {
         showFinishOverlay();
     }
 }

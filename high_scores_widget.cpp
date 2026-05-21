@@ -223,16 +223,10 @@ void HighScoresWidget::addScore(const QString &playerName, int score, int maxCom
     entry.maxCombo   = maxCombo;
     entry.difficulty = difficulty;
     entry.song       = song;
-    entry.dateTime   = QDateTime::currentDateTime().toString("MM.dd.yyyy HH:mm");
 
-    // Добавляем рекорд в базу данных
     if (DatabaseManager::instance().addScore(entry)) {
-        // Обновляем локальный кэш
-        allScores_[song].append(entry);
-        std::sort(allScores_[song].begin(), allScores_[song].end(),
-                 [](const ScoreEntry &a, const ScoreEntry &b){ return a.score > b.score; });
-        while (allScores_[song].size() > 50) allScores_[song].removeLast();
-        updateTable(song);
+        // Перечитываем из БД — так dateTime гарантированно правильная
+        refreshScores();
     }
 }
 
@@ -288,9 +282,7 @@ void HighScoresWidget::updateTable(const QString &song)
         scoreItem->setForeground(QColor("#50E080"));
         table->setItem(i, 3, scoreItem);
 
-        QDateTime dt = QDateTime::fromString(e.dateTime, "MM.dd.yyyy HH:mm");
-        if (!dt.isValid()) dt = QDateTime();
-        auto *dateItem = new DateTimeItem(e.dateTime, dt);
+        auto *dateItem = new QTableWidgetItem(e.dateTime);
         dateItem->setTextAlignment(Qt::AlignCenter);
         dateItem->setFlags(dateItem->flags() & ~Qt::ItemIsEditable);
         dateItem->setForeground(QColor("#6A6688"));

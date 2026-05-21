@@ -3,7 +3,7 @@
 
 #include <QMainWindow>
 #include <QStackedWidget>
-#include <QJsonObject>
+#include "database_manager.h"
 
 class MenuWidget;
 class GameWidget;

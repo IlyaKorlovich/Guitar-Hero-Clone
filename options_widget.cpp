@@ -521,8 +521,6 @@ void OptionsWidget::onResetScores()
         "Delete ALL high scores?\nThis cannot be undone.",
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (reply == QMessageBox::Yes) {
-        QFile f(QDir::home().filePath(".guitar_hero_scores.json"));
-        if (f.exists()) f.remove();
         emit resetScoresClicked();
         QMessageBox::information(this, "Done", "All high scores have been cleared.");
     }

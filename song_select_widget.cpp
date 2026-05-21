@@ -1,5 +1,6 @@
 #include "song_select_widget.h"
 #include "main_window.h"
+#include "database_manager.h"
 #include <QPainter>
 #include <QLinearGradient>
 #include <QRadialGradient>
@@ -39,8 +40,24 @@ SongSelectWidget::SongSelectWidget(MainWindow *mainWindow, QWidget *parent)
     , selectedSong_(0)
     , selectedDifficulty_(1)
 {
-    songs_     << "gazan 67" << "A4 - KIDS" << "2hollis - poster boy";
-    songIcons_ << "\U0001f3b8"  << "\U0001f918"  << "\U0001f3b7";
+    // Загружаем песни из БД
+    QList<SongEntry> dbSongs = DatabaseManager::instance().getAllSongs();
+    if (!dbSongs.isEmpty()) {
+        for (const SongEntry &s : dbSongs) {
+            songs_     << s.name;
+            songIcons_ << "\U0001f3b8";
+        }
+    } else {
+        // Fallback если БД пуста
+        songs_     << "gazan 67" << "A4 - KIDS" << "2hollis - poster boy";
+        songIcons_ << "\U0001f3b8" << "\U0001f918" << "\U0001f3b7";
+    }
+
+    // Иконки по порядку
+    const QStringList icons = { "\U0001f3b8", "\U0001f918", "\U0001f3b7" };
+    for (int i = 0; i < songIcons_.size(); ++i)
+        songIcons_[i] = icons.value(i, "\U0001f3b8");
+
     bgPixmap_ = QPixmap(":/images/background.png");
     setupUI();
 }

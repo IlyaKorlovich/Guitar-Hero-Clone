@@ -7,9 +7,6 @@
 #include "database_manager.h"
 #include <QApplication>
 #include <QScreen>
-#include <QJsonDocument>
-#include <QFile>
-#include <QDir>
 #include <QPalette>
 #include <QPixmap>
 #include <QPainter>
@@ -218,26 +215,27 @@ void MainWindow::setPlayerName(const QString &name)
 
 void MainWindow::saveSettings()
 {
-    QJsonObject obj;
-    obj["playerName"] = playerName_;
-    obj["background"] = currentBackground_;
-    obj["volume"] = volume_;
-    
-    QFile file(QDir::home().filePath(".guitar_hero_settings.json"));
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(obj).toJson());
+    SettingsEntry s;
+    s.playerName     = playerName_;
+    s.backgroundPath = currentBackground_;
+    s.volume         = volume_;
+
+    // Игровые настройки берём из GameWidget
+    if (gameWidget_) {
+        const GameSettings &gs = gameWidget_->getSettings();
+        s.perspectiveEnabled = gs.perspectiveEnabled;
+        s.laneCount          = gs.laneCount;
+        s.spawnInterval      = gs.spawnInterval;
+        s.keyMappings        = gs.keyMapping;
     }
+
+    DatabaseManager::instance().saveSettings(s);
 }
 
 void MainWindow::loadSettings()
 {
-    QFile file(QDir::home().filePath(".guitar_hero_settings.json"));
-    if (file.open(QIODevice::ReadOnly)) {
-        QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        QJsonObject obj = doc.object();
-        
-        playerName_ = obj["playerName"].toString("Player");
-        currentBackground_ = obj["background"].toString("");
-        volume_ = obj["volume"].toInt(80);
-    }
+    SettingsEntry s = DatabaseManager::instance().loadSettings();
+    playerName_        = s.playerName;
+    currentBackground_ = s.backgroundPath;
+    volume_            = s.volume;
 }
